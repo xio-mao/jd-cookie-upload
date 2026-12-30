@@ -859,6 +859,16 @@ async function main() {
     var ptPin = decodeCookieValue(getCookieCI(cookie, "pt_pin")).trim();
     if (ptPin) rememberPin(ptPin);
 
+    // 心跳日志：10 分钟内只打一次，方便在小火箭日志里确认脚本是否在跑
+    if (ptKey && ptPin && String(headerValue(headers, "user-agent")).indexOf("jdapp;") === 0) {
+      var hb = parseInt(storeGet("jd_hb_v1"), 10) || 0;
+      var hbNow = Date.now();
+      if (hbNow - hb > 600000) {
+        storeSet("jd_hb_v1", hbNow);
+        log("心跳：收到京东 App 请求，账号 " + ptPin + "，脚本运行正常");
+      }
+    }
+
     // 同一份 Cookie 里带 wskey（微信小程序 / 京东 App 均可）时，先把长效凭据送进 JD_WSCK；
     // 之后由面板的 jdook_wskey_refresh.py 定时续出新的 pt_key。
     var wskeyRaw = decodeCookieValue(getCookieCI(cookie, "wskey")).trim();
