@@ -145,7 +145,16 @@ function warnConfigOnce() {
   var last = parseInt(storeGet(STORE_CFG_WARN), 10) || 0;
   if (now - last < 1800000) return;
   storeSet(STORE_CFG_WARN, now);
-  log("未配置面板参数：请点开本模块 → 编辑参数，填写 面板地址 / AppKey / AppSecret 三项");
+  var rawInfo = "";
+  try {
+    var a = (typeof $argument !== "undefined") ? $argument : undefined;
+    var s = (a === undefined) ? "undefined" : (typeof a === "string" ? a : JSON.stringify(a));
+    s = String(s).replace(/QL_CLIENT_SECRET=[^&;\s]*/g, "QL_CLIENT_SECRET=***");
+    if (s.length > 180) s = s.slice(0, 180) + "...";
+    rawInfo = " | $argument(" + (typeof a) + ")=" + s;
+  } catch (e) {}
+  log("未配置面板参数：请点开本模块 → 编辑参数，填写 面板地址 / AppKey / AppSecret 三项" + rawInfo);
+  notify("JDOOK 配置未生效", "模块参数没正确传进脚本", "请检查模块「编辑参数」或文本里的 argument" + rawInfo);
 }
 
 // 短期锁：同一时刻只允许一个脚本上下文发上传请求，拿不到锁就直接跳过
