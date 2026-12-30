@@ -20,6 +20,8 @@
 | --- | --- |
 | `jd_cookie_upload.js` | 主脚本，由模块远程加载，**不含任何密钥** |
 | `jd_cookie_upload.sgmodule` | 已脱敏的小火箭模块，导入后在「编辑参数」里填三项 |
+| `jd_cookie_upload_qx.js` | Quantumult X 版脚本（顶部三行常量填面板参数，不含任何密钥） |
+| `jd_cookie_upload_qx.conf` | Quantumult X 配置片段（rewrite_local 两行 + MITM hostname） |
 
 ---
 
@@ -52,6 +54,21 @@
    小火箭 → 数据 → 日志，搜索 `[JDOOK]`；面板环境变量里会出现 `JD_COOKIE`、`JD_WSCK`、`WEBJD_COOKIE`。
 
 ---
+
+## Quantumult X（圈 X）版本
+
+QX 没有模块「编辑参数」机制，配置直接写在脚本顶部三行常量里：
+
+1. 把 `jd_cookie_upload_qx.js` 的内容存成 QX 本地脚本，文件名保持 `jd_cookie_upload_qx.js`（QX 配置 → 脚本 → 添加本地脚本，或从文件导入后改名）。
+2. 编辑该脚本顶部三行：
+   - `PANEL_URL` → 面板根地址（如 `http://127.0.0.1:5700`，不带 `/api`、不带结尾斜杠）
+   - `APP_KEY` → 面板「Open API」应用的 App Key
+   - `APP_SECRET` → 面板「Open API」应用的 App Secret
+3. 按 `jd_cookie_upload_qx.conf` 把两行 `[rewrite_local]` 规则贴进 QX 配置：
+   - `script-request-header` 那行处理请求头（Cookie / User-Agent / eid 等都在头里，GET 请求也走这条）
+   - `script-request-body` 那行处理带请求体的请求（uuid / 机型 / 版本 / unionId 等在 body 里）
+4. 把 `jd_cookie_upload_qx.conf` 里 `hostname =` 后面那串域名追加到 QX 配置 `[MITM]` 的 `hostname =` 行后面（逗号分隔，不要覆盖已有域名）。
+5. QX → 开启重写与 MITM，安装并信任 QX 证书，然后按下面的抓取位置表打开对应页面。
 
 ## 抓取位置与参数表
 
