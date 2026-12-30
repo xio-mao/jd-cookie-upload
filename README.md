@@ -37,9 +37,9 @@
 
    | 参数 | 填什么 | 示例 |
    | --- | --- | --- |
-   | 面板地址 | 面板根地址，不带 `/api`、不带结尾斜杠 | `http://192.168.1.10:5700` |
-   | AppKey | 面板「Open API」应用的 App Key | — |
-   | AppSecret | 面板「Open API」应用的 App Secret | — |
+   | 面板地址 | 面板根地址，不带 `/api`、不带结尾斜杠 | `http://127.0.0.1:5700` |
+   | AppKey | 面板「Open API」应用的 App Key | `123456789` |
+   | AppSecret | 面板「Open API」应用的 App Secret | `123456789` |
 
 3. **打开 HTTPS 解密**  
    配置 → 当前使用的配置文件右侧 `ⓘ` → **HTTPS 解密** → 生成新 CA 证书 → 安装描述文件 →  
