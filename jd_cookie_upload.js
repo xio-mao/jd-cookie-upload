@@ -127,10 +127,14 @@ function cfg() {
       }
     }
   } catch (e) {}
+  var b = String(base || "").trim().replace(/\/+$/, "");
+  var i = String(id || "").trim();
+  var s = String(secret || "").trim();
+  if (!/^https?:\/\//i.test(b) || !i || !s) return { base: "", id: "", secret: "" };
   return {
-    base: String(base || "").trim().replace(/\/+$/, ""),
-    id: String(id || "").trim(),
-    secret: String(secret || "").trim()
+    base: b,
+    id: i,
+    secret: s
   };
 }
 
@@ -141,7 +145,7 @@ function warnConfigOnce() {
   var last = parseInt(storeGet(STORE_CFG_WARN), 10) || 0;
   if (now - last < 1800000) return;
   storeSet(STORE_CFG_WARN, now);
-  log("未配置面板参数：请在模块脚本行的 argument 里填 QL_BASE、QL_CLIENT_ID、QL_CLIENT_SECRET");
+  log("未配置面板参数：请点开本模块 → 编辑参数，填写 面板地址 / AppKey / AppSecret 三项");
 }
 
 // 短期锁：同一时刻只允许一个脚本上下文发上传请求，拿不到锁就直接跳过
