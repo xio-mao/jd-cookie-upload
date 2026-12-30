@@ -26,6 +26,8 @@ var STORE_UPLOADED = "jd_jdook_uploaded_v1";
 var STORE_LAST_TRY = "jd_jdook_upload_last_try_v1";
 var STORE_WS_UPLOADED = "jd_jdook_wskey_uploaded_v1";
 var STORE_WS_LAST_TRY = "jd_jdook_wskey_upload_last_try_v1";
+var STORE_WEB_UPLOADED = "jd_jdook_web_uploaded_v1";
+var STORE_WEB_LAST_TRY = "jd_jdook_web_upload_last_try_v1";
 var STORE_LAST_PIN = "jd_jdook_last_pin_v1";
 var STORE_LOCK = "jd_cookie_upload_lock_v1";
 var UPLOAD_RETRY_MS = 60000;
@@ -33,6 +35,8 @@ var UPLOAD_LOCK_MS = 25000;
 var HTTP_TIMEOUT_SEC = 15;
 
 var RE_UUID = /^(?:[0-9a-fA-F]{32,40}|\d{8,24}-\d{8,24}|[A-Za-z0-9+/]{20,28}={0,2})$/;
+// JDOOK README：iPhone 的 uuid 必填，32–40 位十六进制。抓 JD_COOKIE 的 uuid 只认这个严格格式
+var RE_UUID_STRICT = /^[0-9a-fA-F]{32,40}$/;
 var RE_D_BRAND = /^[A-Za-z0-9 ._-]{2,20}$/;
 var RE_D_MODEL = /^[A-Za-z0-9 .,_-]{2,24}$/;
 var RE_OS = /^\d+(?:\.\d+){0,2}$/;
@@ -698,6 +702,98 @@ async function uploadWskeyToQinglong(pin, wskey, pinFromHistory) {
   }
 }
 
+// ------------------------- WEBJD_COOKIE（网页签到中心 thor）上传 -------------------------
+
+function webAccountOfLine(line) {
+  var s = String(line || "");
+  var m = /(?:^|[;&\s])pin=([^;&\s]+)/.exec(s);
+  if (!m) m = /(?:^|[;&\s])_pst=([^;&\s]+)/.exec(s);
+  return m ? decodeCookieValue(m[1]).trim() : "";
+}
+
+function mergeWebjd(existing, webLine, account) {
+  var text = String(existing || "").replace(/\r/g, "");
+  var lines = text.split(/[&\n]+/).map(function (s) { return s.trim(); }).filter(function (s) { return !!s; });
+  var key = String(account || "").toLowerCase();
+  var out = [];
+  var done = false;
+  for (var i = 0; i < lines.length; i++) {
+    var k = webAccountOfLine(lines[i]).toLowerCase();
+    if (key && k === key) {
+      if (!done) { out.push(webLine); done = true; }
+    } else {
+      out.push(lines[i]);
+    }
+  }
+  if (!done) out.push(webLine);
+  return out.join("\n");
+}
+
+async function uploadWebjdCookie(account, cookieText) {
+  var c = cfg();
+  if (!(c.base && c.id && c.secret)) return;
+  var webLine = String(cookieText || "").replace(/\r?\n/g, " ").trim();
+  if (!webLine) return;
+  var key = account || ("web:" + hashStr(webLine));
+  var sig = hashStr(webLine);
+  var uploaded = readJSON(STORE_WEB_UPLOADED);
+  if (uploaded[key] === sig) return;
+
+  var lastTry = readJSON(STORE_WEB_LAST_TRY);
+  var now = Date.now();
+  if (lastTry[key] && now - lastTry[key] < UPLOAD_RETRY_MS) return;
+  lastTry[key] = now;
+  writeJSON(STORE_WEB_LAST_TRY, lastTry);
+
+  if (!acquireLock()) return;
+  try {
+    var token = await qlToken(c.base, c.id, c.secret);
+    var env = await qlFindEnv(c.base, token, "WEBJD_COOKIE");
+    var changed = false;
+    if (!env) {
+      await qlApi(c.base, token, "POST", "/api/envs", {
+        name: "WEBJD_COOKIE",
+        value: webLine,
+        remarks: "JDOOK web"
+      });
+      env = await qlFindEnv(c.base, token, "WEBJD_COOKIE");
+      if (!env) throw new Error("创建 WEBJD_COOKIE 后回读不到");
+      if (String(env.value || "").replace(/\r/g, "").trim() !== webLine) {
+        throw new Error("创建 WEBJD_COOKIE 后回读校验不一致");
+      }
+      changed = true;
+    } else {
+      var oldText = String(env.value || "").replace(/\r/g, "").trim();
+      var merged = mergeWebjd(env.value, webLine, key);
+      if (oldText !== merged.trim()) {
+        await qlApi(c.base, token, "PUT", "/api/envs/" + encodeURIComponent(String(env.id)), {
+          name: "WEBJD_COOKIE",
+          value: merged,
+          remarks: env.remarks || "WEBJD_COOKIE"
+        });
+        var env2 = await qlFindEnv(c.base, token, "WEBJD_COOKIE");
+        if (!env2 || String(env2.value || "").replace(/\r/g, "").trim() !== merged.trim()) {
+          throw new Error("更新 WEBJD_COOKIE 后回读校验不一致");
+        }
+        changed = true;
+      }
+    }
+    uploaded[key] = sig;
+    writeJSON(STORE_WEB_UPLOADED, uploaded);
+    log("网页版账号 " + key + (changed
+      ? " 已上传呆呆面板 WEBJD_COOKIE"
+      : " 呆呆面板 WEBJD_COOKIE 已是最新"));
+    notify("JDOOK 已采集网页版 Cookie", "账号 " + key,
+      changed ? "呆呆面板 WEBJD_COOKIE 已更新" : "呆呆面板 WEBJD_COOKIE 已是最新");
+  } catch (err) {
+    var msg = (err && err.message) ? err.message : String(err);
+    log("网页版账号 " + key + " 上传 WEBJD_COOKIE 失败: " + msg);
+    notify("JDOOK WEBJD_COOKIE 上传失败", "账号 " + key, msg);
+  } finally {
+    releaseLock();
+  }
+}
+
 // ------------------------- 主流程 -------------------------
 
 async function main() {
@@ -717,6 +813,17 @@ async function main() {
     } catch (e) { body = ""; }
 
     var cookie = parseCookie(headerValue(headers, "cookie"));
+
+    // 网页版 Cookie（www.jd.com 登录后）带 thor：整段 Cookie 写入面板 WEBJD_COOKIE，
+    // 供「自动评价」「网页签到中心」用（脚本直接用这段 Cookie 发请求，__jda 等字段也会读）
+    var rawCookie = headerValue(headers, "cookie").trim();
+    var thor = decodeCookieValue(getCookieCI(cookie, "thor")).trim();
+    var webPin = decodeCookieValue(getCookieCI(cookie, "pin")).trim();
+    var webPst = decodeCookieValue(getCookieCI(cookie, "_pst")).trim();
+    if (thor && thor.length >= 16 && (webPin || webPst) && rawCookie) {
+      await uploadWebjdCookie(webPin || webPst, rawCookie);
+    }
+
     var ptKey = decodeCookieValue(getCookieCI(cookie, "pt_key")).trim();
     var ptPin = decodeCookieValue(getCookieCI(cookie, "pt_pin")).trim();
     if (ptPin) rememberPin(ptPin);
@@ -740,13 +847,17 @@ async function main() {
 
     if (!ptKey || !ptPin) return;
 
+    // 只采 jdapp UA 的请求；浏览器/网页版请求（UA 非 jdapp;）即使带 pt_key 也不动 JD_COOKIE，
+    // 避免把网页版 pt_key 覆盖到 App CK 上
+    var ua = headerValue(headers, "user-agent").trim();
+    var uaOk = ua.indexOf("jdapp;") === 0;
+    if (!uaOk) return;
+
     var params = {};
     var q = url.indexOf("?");
     if (q >= 0) parseParamTextInto(params, url.slice(q + 1), 0);
     if (body) parseParamTextInto(params, body, 0);
     var fn = pick(params, ["functionId"]).trim();
-
-    var ua = headerValue(headers, "user-agent").trim();
 
     var eid = "";
     var eidSrc = "none";
@@ -800,7 +911,7 @@ async function main() {
       return /^(uuid|d_brand|d_model|dmodel|osversion|os_version|build|clientversion|client_version|x-api-eid-token|eid_token|wg-sdk-token|wg_token)$/i.test(k);
     }).join(",");
     var rawInvalid = [];
-    if (uuid && !valid(RE_UUID, uuid)) rawInvalid.push("uuid");
+    if (uuid && !valid(RE_UUID_STRICT, uuid)) rawInvalid.push("uuid");
     if (dBrand && (!valid(RE_D_BRAND, dBrand) || looksCipher(dBrand))) rawInvalid.push("d_brand");
     if (dModel && (!valid(RE_D_MODEL, dModel) || looksCipher(dModel))) rawInvalid.push("d_model");
     if (osVersion && (!valid(RE_OS, osVersion) || looksCipher(osVersion))) rawInvalid.push("os_version");
@@ -808,7 +919,6 @@ async function main() {
     if (clientVersion && (!valid(RE_CLIENT, clientVersion) || looksCipher(clientVersion))) rawInvalid.push("client_version");
     if (eid && !(eid.indexOf("jdd") === 0 && eid.length >= 100 && eid.length <= 400)) rawInvalid.push("eid_token");
 
-    var uaOk = ua.indexOf("jdapp;") === 0;
     if (uaOk) {
       if (!clientVersion) {
         var mVer = /jdapp;[^;]*;([^;]+);/.exec(ua);
@@ -824,7 +934,7 @@ async function main() {
     incoming.pt_key = ptKey;
     incoming.pt_pin = ptPin;
     if (uaOk) incoming.user_agent = ua;
-    if (valid(RE_UUID, uuid)) incoming.uuid = uuid;
+    if (valid(RE_UUID_STRICT, uuid)) incoming.uuid = uuid;
     if (eid && eid.indexOf("jdd") === 0 && eid.length >= 100 && eid.length <= 400) incoming.eid_token = eid;
     if (valid(RE_D_BRAND, dBrand) && !looksCipher(dBrand)) incoming.d_brand = dBrand;
     if (valid(RE_D_MODEL, dModel) && !looksCipher(dModel)) incoming.d_model = dModel;
@@ -843,6 +953,8 @@ async function main() {
     var drafts = readJSON(STORE_DRAFTS);
     var draft = drafts[ptPin] || {};
     var changed = false;
+    // 旧草稿里的 uuid 如果是 23 位数字这类不合规值，清掉等新的 32–40 位十六进制 uuid
+    if (draft.uuid && !valid(RE_UUID_STRICT, draft.uuid)) { delete draft.uuid; changed = true; }
     Object.keys(incoming).forEach(function (k) {
       if (draft[k] !== incoming[k]) {
         draft[k] = incoming[k];
