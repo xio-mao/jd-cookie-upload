@@ -417,30 +417,36 @@ function parseJSONMaybe(text) {
 
 function httpRequest(method, url, headers, body, timeoutSec) {
   return new Promise(function (resolve, reject) {
-    var fn = $httpClient[String(method).toLowerCase()];
-    if (typeof fn !== "function") {
+    var m = String(method || "GET").toLowerCase();
+    if (typeof $httpClient[m] !== "function") {
       reject(new Error("$httpClient 不支持方法 " + method));
       return;
     }
     var opts = { url: url, headers: headers || {}, timeout: timeoutSec || HTTP_TIMEOUT_SEC };
     if (body !== undefined && body !== null) opts.body = String(body);
-    fn(opts, function (err, resp, data) {
-      if (err) {
-        var text = typeof err === "string" ? err : (err.error || err.message || JSON.stringify(err));
-        reject(new Error("网络请求失败：" + text));
-        return;
-      }
-      var status = 0;
-      if (resp) {
-        if (resp.statusCode !== undefined) status = Number(resp.statusCode);
-        else if (resp.status !== undefined) status = Number(resp.status);
-      }
-      var bodyText = "";
-      if (data !== undefined && data !== null) {
-        bodyText = (typeof data === "string") ? data : JSON.stringify(data);
-      }
-      resolve({ status: status, body: bodyText });
-    });
+    try {
+      // 必须保持 $httpClient 作为 receiver：小火箭里 $httpClient 是 Objective-C 桥接对象，
+      // 把方法取出来单独调用（fn(opts, cb)）会报 "self type check failed for Objective-C instance method"
+      $httpClient[m](opts, function (err, resp, data) {
+        if (err) {
+          var text = typeof err === "string" ? err : (err.error || err.message || JSON.stringify(err));
+          reject(new Error("网络请求失败：" + text));
+          return;
+        }
+        var status = 0;
+        if (resp) {
+          if (resp.statusCode !== undefined) status = Number(resp.statusCode);
+          else if (resp.status !== undefined) status = Number(resp.status);
+        }
+        var bodyText = "";
+        if (data !== undefined && data !== null) {
+          bodyText = (typeof data === "string") ? data : JSON.stringify(data);
+        }
+        resolve({ status: status, body: bodyText });
+      });
+    } catch (e) {
+      reject(new Error("$httpClient 调用失败：" + ((e && e.message) ? e.message : e)));
+    }
   });
 }
 
