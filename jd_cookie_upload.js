@@ -794,6 +794,33 @@ async function uploadWebjdCookie(account, cookieText) {
   }
 }
 
+// ------------------------- 微信小程序「京东快递小哥」unionId 抓取 -------------------------
+
+// unionId 来源：请求头 lanlv-key，或 URL 参数 / 请求体 JSON 里的 unionId（不是 shareUnionId）
+function extractUnionId(headers, url, body) {
+  var u = headerValue(headers, "lanlv-key").trim();
+  if (u && RE_UNION.test(u)) return u;
+  var tmp = {};
+  var i = String(url || "").indexOf("?");
+  if (i >= 0) parseParamTextInto(tmp, url.slice(i + 1), 0);
+  if (body) parseParamTextInto(tmp, body, 0);
+  u = pick(tmp, ["unionId", "unionid", "union_id"]).trim();
+  return (u && RE_UNION.test(u)) ? u : "";
+}
+
+// 小程序请求头 ptkey/ptKey 带的是本号 pt_key，用草稿里的 pt_key 反查 pt_pin
+function findPinByPtKey(key) {
+  key = String(key || "").trim();
+  if (!key) return "";
+  var drafts = readJSON(STORE_DRAFTS);
+  var keys = Object.keys(drafts);
+  for (var i = 0; i < keys.length; i++) {
+    var d = drafts[keys[i]] || {};
+    if (d.pt_key && d.pt_key === key) return keys[i];
+  }
+  return "";
+}
+
 // ------------------------- 主流程 -------------------------
 
 async function main() {
@@ -843,6 +870,39 @@ async function main() {
       await uploadWskeyToQinglong(wsPin, wskeyRaw, pinFromHistory);
     } else if (wskeyRaw) {
       log("请求带 wskey 但过短未上传: len=" + wskeyRaw.length);
+    }
+
+    // 微信小程序「京东快递小哥」（qiwei-front.jdl.com / jingxiaoge-api-out.jdl.com）：
+    // 请求头 lanlv-key 或请求体 JSON 的 unionId 就是微信 unionId；请求头 ptkey/ptKey 是本号 pt_key。
+    // 这条请求通常没有 pt_key Cookie、UA 也不是 jdapp;，要在 JD_COOKIE 采集之前单独处理。
+    var unionVal = extractUnionId(headers, url, body);
+    if (unionVal) {
+      var reqKey = headerValue(headers, "ptkey").trim() || headerValue(headers, "pt_key").trim() || ptKey;
+      var upin = findPinByPtKey(reqKey) || readLastPin();
+      if (upin) {
+        var udrafts = readJSON(STORE_DRAFTS);
+        var udraft = udrafts[upin] || {};
+        if (udraft.union_id !== unionVal) {
+          udraft.union_id = unionVal;
+          udrafts[upin] = udraft;
+          writeJSON(STORE_DRAFTS, udrafts);
+          log("账号 " + upin + " 抓到 unionId，已写入草稿");
+        }
+        var umiss = REQUIRED.filter(function (k) { return !udraft[k]; });
+        if (umiss.length === 0) {
+          var uline = buildCookie(udraft);
+          var usig = hashStr(uline);
+          var uuploaded = readJSON(STORE_UPLOADED);
+          if (uuploaded[upin] !== usig) {
+            log("账号 " + upin + " unionId 已齐，上传完整 CK");
+            await uploadToQinglong(upin, uline);
+          }
+        } else {
+          log("账号 " + upin + " 抓到 unionId，但草稿缺 " + umiss.join(", ") + "，未上传");
+        }
+      } else {
+        log("抓到 unionId 但无法对应账号（请求头没有 ptKey，草稿里也匹配不到）");
+      }
     }
 
     if (!ptKey || !ptPin) return;
