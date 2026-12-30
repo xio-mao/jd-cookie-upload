@@ -832,7 +832,18 @@ async function main() {
     var req = (typeof $request !== "undefined" && $request) ? $request : null;
     if (!req) return;
     var c0 = cfg();
-    if (!(c0.base && c0.id && c0.secret)) warnConfigOnce();
+    if (!(c0.base && c0.id && c0.secret)) {
+      warnConfigOnce();
+    } else {
+      // 配置自检：每小时最多一次，把脚本实际读到的面板地址原样（带引号转义）弹出来，便于排查换行/空格/粘错
+      var dbgAt = parseInt(storeGet("jd_cfg_dbg_at_v1"), 10) || 0;
+      if (Date.now() - dbgAt > 3600000) {
+        storeSet("jd_cfg_dbg_at_v1", Date.now());
+        var dbgBase = JSON.stringify(c0.base);
+        log("配置自检：base=" + dbgBase + " keyLen=" + c0.id.length + " secretLen=" + c0.secret.length);
+        notify("JDOOK 配置自检", "脚本读到的面板地址", dbgBase + "  keyLen=" + c0.id.length + " secretLen=" + c0.secret.length);
+      }
+    }
     var headers = req.headers || {};
     var url = String(req.url || "");
     var method = String(req.method || "").toUpperCase();
