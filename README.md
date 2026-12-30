@@ -1,24 +1,24 @@
 # 京东 CK 自动上传呆呆面板（Shadowrocket / 小火箭）
 
-把京东 App、微信小程序「京东快递小哥」、Safari 网页版京东的登录态自动采集并上传到呆呆面板。脚本文件只含代码，不含任何密钥；面板参数通过模块的 `argument` 传入，由使用者自己填。
+把京东 App、微信小程序「京东快递小哥」、Safari 网页版京东的登录态自动采集并上传到呆呆面板。脚本文件只含代码，不含任何密钥；面板参数通过模块的「编辑参数」填写。
 
 ## 文件
 
 | 文件 | 说明 |
 |---|---|
 | `jd_cookie_upload.js` | 主脚本，由模块的 `script-path` 远程加载 |
-| `jd_cookie_upload.sgmodule` | 已脱敏的小火箭模块，导入后把三个占位符换成你自己的面板参数 |
+| `jd_cookie_upload.sgmodule` | 已脱敏的小火箭模块，导入后在「编辑参数」里填三项即可 |
 
 ## 安装步骤
 
 1. **导入模块**：小火箭 → 配置 → 模块 → 右上角 `+`，填模块链接：
    `https://raw.githubusercontent.com/xio-mao/jd-cookie-upload/main/jd_cookie_upload.sgmodule`
    （或手机浏览器打开 `shadowrocket://install?module=https%3A%2F%2Fraw.githubusercontent.com%2Fxio-mao%2Fjd-cookie-upload%2Fmain%2Fjd_cookie_upload.sgmodule` 一键导入）
-2. **填面板参数**：点开刚导入的模块 → 编辑 → 把脚本行 `argument=` 里的三个占位符替换成你自己的值：
-   - `YOUR_PANEL_URL` → 面板根地址，如 `http://192.168.1.10:5700`（不要带 `/api`，不要带结尾斜杠）
-   - `YOUR_APP_KEY` → 面板「Open API」应用的 App Key
-   - `YOUR_APP_SECRET` → 面板「Open API」应用的 App Secret
-   保存并确认模块开关是打开的。（如果远程下载的模块不允许编辑，把模块内容复制到「新建模块」里再改。）
+2. **填面板参数**：配置 → 模块 → 点开「京东 CK 上传呆呆面板」→ **编辑参数**，三个输入框分别填（不用改脚本行）：
+   - **面板地址** → 面板根地址，如 `http://192.168.1.10:5700`（不要带 `/api`、不要带结尾斜杠）
+   - **AppKey** → 面板「Open API」应用的 App Key
+   - **AppSecret** → 面板「Open API」应用的 App Secret
+   保存并确认模块开关是打开的。（极少数旧版小火箭如果「编辑参数」里的值没生效：日志会提示“未配置面板参数”，把模块内容复制到「新建模块」手动改 `argument=` 里的 `{{{面板地址}}}` 三处即可。）
 3. **打开 HTTPS 解密**：配置 → 点当前使用的配置文件右侧 `ⓘ` → HTTPS 解密 → 生成新 CA 证书 → 安装描述文件 → iOS 设置 → 通用 → 关于本机 → 证书信任设置 里打开信任 → 回来把 HTTPS 解密开关打开。
 4. **开始抓取**：小火箭开着，手机和面板在同一局域网。按下面表格打开对应页面。
 5. **确认**：小火箭 数据 → 日志 搜 `[JDOOK]`；面板环境变量里会出现 `JD_COOKIE`、`JD_WSCK`、`WEBJD_COOKIE`。
@@ -41,4 +41,4 @@
 - 多账号：脚本按 `pt_pin` 合并，每个账号各自保留设备字段，互不覆盖。
 - 改了脚本后如果小火箭没生效，是 raw 地址有约 5 分钟 CDN 缓存；等几分钟，或在模块 `script-path` 末尾加 `?v=数字` 强制换地址。
 - 面板需在「Open API」给应用勾上 `envs` 权限（脚本只调用 `/api/open-api/token` 和 `/api/envs`）。
-- 局域网地址（如 `http://192.168.x.x:5700`）只能在家里的同一 Wi-Fi 下上传；要出门也能用，给面板配公网 HTTPS 地址后改 `QL_BASE`。
+- 局域网地址（如 `http://192.168.x.x:5700`）只能在家里的同一 Wi-Fi 下上传；要出门也能用，给面板配公网 HTTPS 地址后改「面板地址」这一项。
