@@ -1,8 +1,10 @@
 #!name=京东 CK 上传呆呆面板
-#!desc=抓取京东 App / 微信小程序 / 网页版请求：CK 写 JD_COOKIE，wskey 写 JD_WSCK，网页 Cookie 写 WEBJD_COOKIE，快递小哥 unionId 自动抓取。导入后请点开本模块编辑，把 argument 里三个占位符换成你自己的面板参数后保存。
+#!desc=抓取京东 App / 微信小程序 / 网页版请求：CK 写 JD_COOKIE，wskey 写 JD_WSCK，网页 Cookie 写 WEBJD_COOKIE，快递小哥 unionId 自动抓取。填好模块「编辑参数」里的三项即可使用。
+#!arguments=面板地址:未填写, AppKey:未填写, AppSecret:未填写
+#!arguments-desc=面板地址：呆呆面板根地址，如 http://192.168.1.10:5700（不要带 /api、不要带结尾斜杠）\n\nAppKey：面板「Open API」应用的 App Key\n\nAppSecret：面板「Open API」应用的 App Secret
 
 [Script]
-jd_cookie_upload = type=http-request, pattern=^https?://([A-Za-z0-9-]+\.)*(jd\.com|360buy\.com|360buyimg\.com|3\.cn|jdl\.com)([:/]|$), requires-body=1, max-size=1048576, script-path=https://raw.githubusercontent.com/xio-mao/jd-cookie-upload/main/jd_cookie_upload.js, timeout=30, argument=QL_BASE=YOUR_PANEL_URL&QL_CLIENT_ID=YOUR_APP_KEY&QL_CLIENT_SECRET=YOUR_APP_SECRET
+jd_cookie_upload = type=http-request, pattern=^https?://([A-Za-z0-9-]+\.)*(jd\.com|360buy\.com|360buyimg\.com|3\.cn|jdl\.com)([:/]|$), requires-body=1, max-size=1048576, script-path=https://raw.githubusercontent.com/xio-mao/jd-cookie-upload/main/jd_cookie_upload.js, timeout=30, argument=QL_BASE={{{面板地址}}}&QL_CLIENT_ID={{{AppKey}}}&QL_CLIENT_SECRET={{{AppSecret}}}
 
 [MITM]
 hostname = %APPEND% jd.com, *.jd.com, api.jd.com, api.m.jd.com, im-x.jd.com, sh.jd.com, uranus.jd.com, sso.jd.com, m.jd.com, jr.jd.com, ms.jr.jd.com, m.jr.jd.com, *.jr.jd.com, *.m.jd.com, 360buy.com, *.360buy.com, 360buyimg.com, *.360buyimg.com, 3.cn, *.3.cn, jdl.com, *.jdl.com
