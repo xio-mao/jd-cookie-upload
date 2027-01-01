@@ -517,6 +517,26 @@ async function qlFindEnv(base, token, envName) {
   return null;
 }
 
+function cookiePinsOf(text) {
+  var out = [], m, re = /(?:^|[;&\s])pt_pin=([^;&\s]+)/g;
+  while ((m = re.exec(String(text || "")))) out.push(decodeCookieValue(m[1]).trim().toLowerCase());
+  return out;
+}
+
+// 拆分后可能有多条 JD_COOKIE（一条一个账号），按 pin 找对应那条；找不到返回 null。
+async function qlFindJDEnvByPin(base, token, pin) {
+  var list = await qlApi(base, token, "GET",
+    "/api/envs?names=" + encodeURIComponent("JD_COOKIE") + "&page_size=100");
+  var arr = envArray(list);
+  var want = String(pin || "").toLowerCase();
+  for (var i = 0; i < arr.length; i++) {
+    var e = arr[i];
+    if (!e || e.name !== "JD_COOKIE") continue;
+    if (cookiePinsOf(e.value).indexOf(want) >= 0) return e;
+  }
+  return null;
+}
+
 async function qlFindJDEnv(base, token) {
   return await qlFindEnv(base, token, "JD_COOKIE");
 }
@@ -558,18 +578,18 @@ async function uploadToQinglong(pin, cookieLine) {
   if (!acquireLock()) return;
   try {
     var token = await qlToken(c.base, c.id, c.secret);
-    var env = await qlFindJDEnv(c.base, token);
+    var env = await qlFindJDEnvByPin(c.base, token, pin);
     var env2 = env;
     var changed = false;
 
     if (!env) {
-      // 面板没有 JD_COOKIE：直接以第一条 CK 创建（原 Egern 版这里只会报错）
+      // 该 pin 还没有对应的 JD_COOKIE 行：新建一条（一条只放这个账号）
       await qlApi(c.base, token, "POST", "/api/envs", {
         name: "JD_COOKIE",
         value: cookieLine,
         remarks: pin
       });
-      env2 = await qlFindJDEnv(c.base, token);
+      env2 = await qlFindJDEnvByPin(c.base, token, pin);
       if (!env2) throw new Error("创建 JD_COOKIE 后回读不到");
       if (String(env2.value || "").replace(/\r/g, "").trim() !== cookieLine) {
         throw new Error("创建 JD_COOKIE 后回读校验不一致");
@@ -577,14 +597,18 @@ async function uploadToQinglong(pin, cookieLine) {
       changed = true;
     } else {
       var oldText = String(env.value || "").replace(/\r/g, "").trim();
-      var merged = mergeJDCookie(env.value, cookieLine, pin);
+      var hasOther = cookiePinsOf(env.value).filter(function (p) {
+        return p !== String(pin || "").toLowerCase();
+      }).length > 0;
+      // 只含这个账号：直接覆盖成一行的新 CK；还混着别的账号才按 pin 合并
+      var merged = hasOther ? mergeJDCookie(env.value, cookieLine, pin) : cookieLine;
       if (oldText !== merged) {
         await qlApi(c.base, token, "PUT", "/api/envs/" + encodeURIComponent(String(env.id)), {
           name: "JD_COOKIE",
           value: merged,
           remarks: env.remarks || pin
         });
-        env2 = await qlFindJDEnv(c.base, token);
+        env2 = await qlFindJDEnvByPin(c.base, token, pin);
         var newText = String((env2 && env2.value) || "").replace(/\r/g, "").trim();
         if (newText !== merged) throw new Error("更新后回读校验不一致");
         changed = true;
